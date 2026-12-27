@@ -9,11 +9,13 @@ from .schemas import (
     RestaurantOut,
     DishOut,
     UserLocationUpdate,
+    UserProfileUpdate,
 )
 from .auth import create_access_token, get_current_user
 from .routers.commerce import router as commerce_router
+from .routers.auth import router as auth_router
 import math
-from sqlalchemy import select, func
+from sqlalchemy import select, func, inspect, text
 from fastapi.middleware.cors import CORSMiddleware
 import os
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
@@ -43,10 +45,24 @@ def calculate_distance(lat1, lon1, lat2, lon2):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+
+    # Safely add new columns to existing databases
+    with engine.begin() as connection:
+        columns = {
+            column["name"]
+            for column in inspect(connection).get_columns("users")
+        }
+
+        if "name" not in columns:
+            connection.execute(
+                text("ALTER TABLE users ADD COLUMN name VARCHAR(120)")
+            )
+
     yield
 
 app = FastAPI(title="Twiggy Genie Commerce API", version="0.1.0", lifespan=lifespan)
 app.include_router(commerce_router)
+app.include_router(auth_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -88,6 +104,46 @@ def me(user: User = Depends(get_current_user)):
         "address": user.address,
         "latitude": user.latitude,
         "longitude": user.longitude,
+        "name": user.name,
+        "email": user.email,
+    }
+
+@app.patch("/api/me/profile")
+def update_user_profile(
+    profile: UserProfileUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    updates = profile.model_dump(exclude_unset=True, exclude_none=True)
+
+    if "name" in updates:
+        updates["name"] = updates["name"].strip()
+
+    if "city" in updates:
+        updates["city"] = updates["city"].strip()
+
+    if "allergens" in updates:
+        updates["allergens"] = [
+            item.strip().lower()
+            for item in updates["allergens"]
+            if item.strip()
+        ]
+
+    for field, value in updates.items():
+        setattr(user, field, value)
+
+    db.commit()
+    db.refresh(user)
+
+    return {
+        "message": "Profile updated successfully",
+        "id": user.id,
+        "name": user.name,
+        "email": user.email,
+        "diet": user.diet,
+        "allergens": user.allergens,
+        "city": user.city,
+        "budget": user.budget,
     }
 
 @app.patch("/api/me/location")

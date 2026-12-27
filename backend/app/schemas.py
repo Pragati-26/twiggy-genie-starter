@@ -59,3 +59,9 @@ class UserLocationUpdate(BaseModel):
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
 
+class UserProfileUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    diet: Literal["veg", "jain", "eggetarian", "nonveg"] | None = None
+    allergens: list[str] | None = None
+    city: str | None = Field(default=None, min_length=2, max_length=80)
+    budget: int | None = Field(default=None, ge=1, le=2000)

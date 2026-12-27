@@ -665,3 +665,26 @@
   color: #b1123b;
   border: 1px solid #f0dce1;
 }
+
+.user-greeting {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.logout-button {
+  padding: 9px 15px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: white;
+  color: var(--crimson);
+  font-size: 13px;
+  font-weight: 700;
+  transition: all 0.2s ease;
+}
+
+.logout-button:hover {
+  background: var(--blush);
+  border-color: var(--crimson);
+}

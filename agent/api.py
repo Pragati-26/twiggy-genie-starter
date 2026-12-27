@@ -2,6 +2,7 @@
 import hashlib
 import asyncio
 import os
+import httpx
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -51,7 +52,23 @@ class ChatResponse(BaseModel):
 
 # Temporary in-memory sessions.
 sessions = {}
+BACKEND_URL = os.getenv(
+    "BACKEND_API_URL",
+    "http://127.0.0.1:8000"
+)
 
+
+async def get_user_profile(user_token: str):
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        response = await client.get(
+            f"{BACKEND_URL}/api/me",
+            headers={
+                "Authorization": f"Bearer {user_token}"
+            }
+        )
+
+        response.raise_for_status()
+        return response.json()
 
 @app.get("/")
 async def home():
@@ -89,8 +106,9 @@ async def chat(
 
         if session_id not in sessions:
 
+            user_profile = await get_user_profile(user_token)
             agent, place_order_tool, cancel_order_tool = (
-    await create_twiggy_agent(user_token)
+await create_twiggy_agent(user_token, user_profile)
 )
 
             sessions[session_id] = {

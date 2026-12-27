@@ -16,10 +16,17 @@ import {
   Clock,
   Truck
 } from 'lucide-react';
-import './App.css';
 
-const API_URL = import.meta.env.VITE_AGENT_API_URL || 'http://127.0.0.1:8002';
-const BACKEND_URL = import.meta.env.VITE_BACKEND_API_URL || 'http://127.0.0.1:8000';
+import './App.css';
+import AuthScreen from './AuthScreen';
+import LocationModal from './LocationModal';
+
+const API_URL =
+  import.meta.env.VITE_AGENT_API_URL || 'http://127.0.0.1:8002';
+
+const BACKEND_URL =
+  import.meta.env.VITE_BACKEND_API_URL || 'http://127.0.0.1:8000';
+
 const EMPTY_CART = {
   items: [],
   total: 0,
@@ -29,6 +36,10 @@ const EMPTY_CART = {
 function App() {
   const [message, setMessage] = useState('');
   const [token, setToken] = useState('');
+  const [user, setUser] = useState(null);
+
+  const [showLocationModal, setShowLocationModal] = useState(false);
+
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -37,12 +48,12 @@ function App() {
   const [cartLoading, setCartLoading] = useState(false);
 
   // Order tracking state
-const [order, setOrder] = useState(null);
-const [orderLoading, setOrderLoading] = useState(false);
-const [orderError, setOrderError] = useState('');
-const [orderId, setOrderId] = useState('8');
+  const [order, setOrder] = useState(null);
+  const [orderLoading, setOrderLoading] = useState(false);
+  const [orderError, setOrderError] = useState('');
+  const [orderId, setOrderId] = useState('8');
 
-  // Fetch the authenticated user's cart from the backend.
+  // Fetch authenticated user's cart
   const fetchCart = useCallback(async () => {
     const currentToken = token.trim();
 
@@ -84,44 +95,44 @@ const [orderId, setOrderId] = useState('8');
     }
   }, [token]);
 
-  // Fetch order details from the backend
-const fetchOrder = useCallback(async () => {
-  const currentToken = token.trim();
+  // Fetch order details
+  const fetchOrder = useCallback(async () => {
+    const currentToken = token.trim();
 
-  if (!currentToken || !orderId.trim()) {
-    setOrder(null);
-    return;
-  }
+    if (!currentToken || !orderId.trim()) {
+      setOrder(null);
+      return;
+    }
 
-  setOrderLoading(true);
-  setOrderError('');
+    setOrderLoading(true);
+    setOrderError('');
 
-  try {
-    const response = await axios.get(
-      `${BACKEND_URL}/api/orders/${orderId}`,
-      {
-        headers: {
-          Authorization: `Bearer ${currentToken}`
+    try {
+      const response = await axios.get(
+        `${BACKEND_URL}/api/orders/${orderId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${currentToken}`
+          }
         }
-      }
-    );
+      );
 
-    setOrder(response.data);
+      setOrder(response.data);
 
-  } catch (err) {
-    setOrder(null);
+    } catch (err) {
+      setOrder(null);
 
-    setOrderError(
-      err.response?.data?.detail ||
-      'Unable to load order details.'
-    );
+      setOrderError(
+        err.response?.data?.detail ||
+        'Unable to load order details.'
+      );
 
-  } finally {
-    setOrderLoading(false);
-  }
-}, [token, orderId]);
+    } finally {
+      setOrderLoading(false);
+    }
+  }, [token, orderId]);
 
-  // Refresh cart whenever the JWT changes.
+  // Refresh cart when token changes
   useEffect(() => {
     setCart(EMPTY_CART);
 
@@ -130,27 +141,27 @@ const fetchOrder = useCallback(async () => {
     }
   }, [token, fetchCart]);
 
-  // Refresh order whenever the JWT or order ID changes.
-useEffect(() => {
-  setOrder(null);
+  // Refresh order when token or order ID changes
+  useEffect(() => {
+    setOrder(null);
 
-  if (token.trim() && orderId.trim()) {
-    fetchOrder();
-  }
-}, [token, orderId, fetchOrder]);
+    if (token.trim() && orderId.trim()) {
+      fetchOrder();
+    }
+  }, [token, orderId, fetchOrder]);
 
-// Automatically refresh order status every 10 seconds.
-useEffect(() => {
-  if (!token.trim() || !orderId.trim()) return;
+  // Automatically refresh order every 10 seconds
+  useEffect(() => {
+    if (!token.trim() || !orderId.trim()) return;
 
-  const interval = setInterval(() => {
-    fetchOrder();
-  }, 10000);
+    const interval = setInterval(() => {
+      fetchOrder();
+    }, 10000);
 
-  return () => clearInterval(interval);
-}, [token, orderId, fetchOrder]);
+    return () => clearInterval(interval);
+  }, [token, orderId, fetchOrder]);
 
-  // Send a message to the AI agent.
+  // Send message to AI agent
   const sendMessage = async (text = message) => {
     const userMessage = text.trim();
     const currentToken = token.trim();
@@ -158,7 +169,7 @@ useEffect(() => {
     if (!userMessage || loading) return;
 
     if (!currentToken) {
-      setError('Please enter your test JWT first.');
+      setError('Please log in first.');
       return;
     }
 
@@ -208,11 +219,53 @@ useEffect(() => {
       setError(errorMessage);
 
     } finally {
-      // Refresh only after the agent has finished processing.
       await fetchCart();
       setLoading(false);
     }
   };
+
+  // Login and load user profile
+  const handleLogin = async (newToken, userData) => {
+    setToken(newToken);
+    setUser(userData);
+    setMessages([]);
+    setError('');
+
+    try {
+      const response = await axios.get(
+        `${BACKEND_URL}/api/me`,
+        {
+          headers: {
+            Authorization: `Bearer ${newToken}`
+          }
+        }
+      );
+
+      setUser(response.data);
+
+    } catch (err) {
+      console.error(
+        'Could not load user profile:',
+        err.response?.data || err.message
+      );
+    }
+  };
+
+  // Logout
+  const handleLogout = () => {
+    setToken('');
+    setUser(null);
+    setMessages([]);
+    setCart(EMPTY_CART);
+    setOrder(null);
+    setError('');
+    setShowLocationModal(false);
+  };
+
+  // Show authentication screen
+  if (!token) {
+    return <AuthScreen onLogin={handleLogin} />;
+  }
 
   return (
     <div className="app">
@@ -236,12 +289,25 @@ useEffect(() => {
 
         <div className="header-right">
 
-          <div className="location">
-            <MapPin size={17} />
-            <span>Set delivery location</span>
-          </div>
+          {/* LOCATION BUTTON */}
 
-          <button className="cart-button">
+          <button
+            type="button"
+            className="location"
+            onClick={() => setShowLocationModal(true)}
+          >
+            <MapPin size={17} />
+
+            <span>
+              {user?.address || user?.city || 'Set delivery location'}
+            </span>
+          </button>
+
+          <span className="user-greeting">
+            Hi, {user?.name || 'there'}!
+          </span>
+
+          <button type="button" className="cart-button">
             <ShoppingBag size={19} />
             My Cart
             <span className="cart-count">
@@ -249,9 +315,37 @@ useEffect(() => {
             </span>
           </button>
 
+          <button
+            type="button"
+            className="logout-button"
+            onClick={handleLogout}
+          >
+            Log Out
+          </button>
+
         </div>
 
       </header>
+
+      {/* LOCATION MODAL */}
+
+      {showLocationModal && (
+        <LocationModal
+          token={token}
+          currentUser={user}
+          onClose={() => setShowLocationModal(false)}
+          onSaved={(location) => {
+            setUser(previous => ({
+              ...previous,
+              address: location.address,
+              latitude: location.latitude,
+              longitude: location.longitude
+            }));
+
+            setShowLocationModal(false);
+          }}
+        />
+      )}
 
       {/* MAIN CONTENT */}
 
@@ -347,23 +441,23 @@ useEffect(() => {
                   >
 
                     {msg.role === 'assistant' && (
-
                       <div className="message-avatar">
                         <Sparkles size={17} />
                       </div>
-
                     )}
 
                     <div className="message-content">
 
                       <div className="message-bubble">
-  <ReactMarkdown>
-    {msg.content
-      ?.replace(/\\\*/g, '*')
-      ?.replace(/\\#/g, '#')
-      ?.replace(/\\-/g, '-')}
-  </ReactMarkdown>
-</div>
+
+                        <ReactMarkdown>
+                          {msg.content
+                            ?.replace(/\\\*/g, '*')
+                            ?.replace(/\\#/g, '#')
+                            ?.replace(/\\-/g, '-')}
+                        </ReactMarkdown>
+
+                      </div>
 
                       {msg.toolCalls?.length > 0 && (
 
@@ -372,14 +466,12 @@ useEffect(() => {
                           <span>Tools used:</span>
 
                           {msg.toolCalls.map((tool, i) => (
-
                             <span
                               className="tool-tag"
                               key={`${tool}-${i}`}
                             >
                               {tool}
                             </span>
-
                           ))}
 
                         </div>
@@ -401,11 +493,14 @@ useEffect(() => {
                     </div>
 
                     <div className="message-bubble thinking">
+
                       <LoaderCircle
                         size={17}
                         className="spin"
                       />
+
                       Twiggy Genie is thinking...
+
                     </div>
 
                   </div>
@@ -422,21 +517,10 @@ useEffect(() => {
 
           <div className="chat-input-area">
 
-            <input
-              className="token-input"
-              type="password"
-              placeholder="Enter your test JWT (kept in memory only)"
-              value={token}
-              onChange={e => setToken(e.target.value)}
-              autoComplete="off"
-            />
-
             {error && (
-
               <div className="error-message">
                 {error}
               </div>
-
             )}
 
             <div className="chat-input">
@@ -590,180 +674,201 @@ useEffect(() => {
 
           </div>
 
-                 {/* ORDER TRACKING PANEL */}
+          {/* ORDER TRACKING PANEL */}
 
-         
-<section className="tracking-panel">
+          <section className="tracking-panel">
 
-  <div className="tracking-heading">
-    <div>
-      <span className="eyebrow">DELIVERY UPDATES</span>
-      <h2>Track Your Order</h2>
-    </div>
+            <div className="tracking-heading">
 
-    <div className="cart-icon">
-      <Package size={22} />
-    </div>
-  </div>
+              <div>
+                <span className="eyebrow">
+                  DELIVERY UPDATES
+                </span>
 
-  <div className="tracking-search">
-    <input
-      type="number"
-      min="1"
-      placeholder="Enter Order ID"
-      value={orderId}
-      onChange={e => setOrderId(e.target.value)}
-    />
+                <h2>Track Your Order</h2>
+              </div>
 
-    <button
-      onClick={fetchOrder}
-      disabled={orderLoading || !token.trim()}
-      title="Refresh order status"
-    >
-      <RefreshCw
-        size={17}
-        className={orderLoading ? 'spin' : ''}
-      />
-    </button>
-  </div>
+              <div className="cart-icon">
+                <Package size={22} />
+              </div>
 
-  {orderLoading ? (
+            </div>
 
-    <p className="tracking-message">
-      Loading order details...
-    </p>
+            <div className="tracking-search">
 
-  ) : orderError ? (
+              <input
+                type="number"
+                min="1"
+                placeholder="Enter Order ID"
+                value={orderId}
+                onChange={e => setOrderId(e.target.value)}
+              />
 
-    <p className="tracking-error">{orderError}</p>
-
-  ) : order ? (
-
-    <div className="tracking-details">
-
-      <div className="tracking-order-info">
-        <div>
-          <span>Order ID</span>
-          <strong>#{order.order_id}</strong>
-        </div>
-
-        <span className="order-status-badge">
-          {order.status.replaceAll('_', ' ')}
-        </span>
-      </div>
-
-      <div className="tracking-meta">
-        <p>
-          <Utensils size={15} />
-          {order.items?.map(item =>
-            `${item.name} × ${item.quantity}`
-          ).join(', ')}
-        </p>
-
-        <p>
-          <MapPin size={15} />
-          {order.delivery_address}
-        </p>
-
-        <p>
-          <ShoppingBag size={15} />
-          Total: ₹{order.total}
-        </p>
-      </div>
-
-      {order.status !== 'CANCELLED' && (
-        <div className="tracking-progress">
-
-          {[
-            'PLACED',
-            'ACCEPTED',
-            'PREPARING',
-            'OUT_FOR_DELIVERY',
-            'DELIVERED'
-          ].map((status, index) => {
-
-            const stages = [
-              'PLACED',
-              'ACCEPTED',
-              'PREPARING',
-              'OUT_FOR_DELIVERY',
-              'DELIVERED'
-            ];
-
-            const currentIndex =
-              stages.indexOf(order.status);
-
-            const completed = currentIndex >= index;
-
-            return (
-              <div
-                className={`tracking-stage ${
-                  completed ? 'completed' : ''
-                }`}
-                key={status}
+              <button
+                onClick={fetchOrder}
+                disabled={orderLoading || !token.trim()}
+                title="Refresh order status"
               >
-                <div className="stage-icon">
-                  {completed
-                    ? <CheckCircle2 size={18} />
-                    : <Clock size={18} />}
+                <RefreshCw
+                  size={17}
+                  className={orderLoading ? 'spin' : ''}
+                />
+              </button>
+
+            </div>
+
+            {orderLoading ? (
+
+              <p className="tracking-message">
+                Loading order details...
+              </p>
+
+            ) : orderError ? (
+
+              <p className="tracking-error">
+                {orderError}
+              </p>
+
+            ) : order ? (
+
+              <div className="tracking-details">
+
+                <div className="tracking-order-info">
+
+                  <div>
+                    <span>Order ID</span>
+                    <strong>#{order.order_id}</strong>
+                  </div>
+
+                  <span className="order-status-badge">
+                    {order.status.replaceAll('_', ' ')}
+                  </span>
+
                 </div>
 
-                <span>
-                  {status.replaceAll('_', ' ')}
-                </span>
+                <div className="tracking-meta">
+
+                  <p>
+                    <Utensils size={15} />
+
+                    {order.items?.map(item =>
+                      `${item.name} × ${item.quantity}`
+                    ).join(', ')}
+                  </p>
+
+                  <p>
+                    <MapPin size={15} />
+                    {order.delivery_address}
+                  </p>
+
+                  <p>
+                    <ShoppingBag size={15} />
+                    Total: ₹{order.total}
+                  </p>
+
+                </div>
+
+                {order.status !== 'CANCELLED' && (
+
+                  <div className="tracking-progress">
+
+                    {[
+                      'PLACED',
+                      'ACCEPTED',
+                      'PREPARING',
+                      'OUT_FOR_DELIVERY',
+                      'DELIVERED'
+                    ].map((status, index) => {
+
+                      const stages = [
+                        'PLACED',
+                        'ACCEPTED',
+                        'PREPARING',
+                        'OUT_FOR_DELIVERY',
+                        'DELIVERED'
+                      ];
+
+                      const currentIndex =
+                        stages.indexOf(order.status);
+
+                      const completed = currentIndex >= index;
+
+                      return (
+                        <div
+                          className={`tracking-stage ${
+                            completed ? 'completed' : ''
+                          }`}
+                          key={status}
+                        >
+
+                          <div className="stage-icon">
+
+                            {completed
+                              ? <CheckCircle2 size={18} />
+                              : <Clock size={18} />}
+
+                          </div>
+
+                          <span>
+                            {status.replaceAll('_', ' ')}
+                          </span>
+
+                        </div>
+                      );
+                    })}
+
+                  </div>
+
+                )}
+
+                {order.status === 'DELIVERED' ? (
+
+                  <div className="tracking-note delivered-note">
+                    <CheckCircle2 size={18} />
+
+                    <span>
+                      Your order has been delivered successfully. Enjoy your meal!
+                    </span>
+                  </div>
+
+                ) : order.status === 'CANCELLED' ? (
+
+                  <div className="tracking-note cancelled-note">
+                    <span>
+                      This order has been cancelled.
+                    </span>
+                  </div>
+
+                ) : (
+
+                  <div className="tracking-note">
+                    <Truck size={16} />
+
+                    <span>
+                      Your order is being processed. We'll keep you updated!
+                    </span>
+                  </div>
+
+                )}
+
               </div>
-            );
-          })}
 
-        </div>
-      )}
+            ) : (
 
-      {order.status === 'DELIVERED' ? (
+              <p className="tracking-message">
+                Enter an order ID to see delivery updates.
+              </p>
 
-        <div className="tracking-note delivered-note">
-          <CheckCircle2 size={18} />
-          <span>
-            Your order has been delivered successfully. Enjoy your meal!
-          </span>
-        </div>
+            )}
 
-      ) : order.status === 'CANCELLED' ? (
+          </section>
 
-        <div className="tracking-note cancelled-note">
-          <span>
-            This order has been cancelled.
-          </span>
-        </div>
+        </aside>
 
-      ) : (
-
-        <div className="tracking-note">
-          <Truck size={16} />
-          <span>
-            Your order is being processed. We'll keep you updated!
-          </span>
-        </div>
-
-      )}
+      </main>
 
     </div>
-
-  ) : (
-
-    <p className="tracking-message">
-      Enter an order ID to see delivery updates.
-    </p>
-
-  )}
-
-</section>
-
-</aside>
-
-</main>
-
-</div>
-);
+  );
 }
 
 export default App;
