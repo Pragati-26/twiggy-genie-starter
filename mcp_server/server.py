@@ -29,7 +29,10 @@ JWT_SECRET = os.getenv(
 
 JWT_ALGORITHM = "HS256"
 
-MCP_URL = "http://127.0.0.1:8001/mcp"
+MCP_URL = os.getenv(
+    "MCP_PUBLIC_URL",
+    "http://127.0.0.1:8001/mcp"
+)
 
 REQUIRED_SCOPE = "twiggy:access"
 
@@ -386,6 +389,6 @@ if __name__ == "__main__":
 
     mcp.run(
         transport="streamable-http",
-        host="127.0.0.1",
-        port=8001
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", "8001"))
     )

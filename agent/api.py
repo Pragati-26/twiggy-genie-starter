@@ -1,6 +1,7 @@
 
 import hashlib
 import asyncio
+import os
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -22,9 +23,15 @@ app = FastAPI(
     version="1.0.0"
 )
 
+FRONTEND_URL = os.getenv(
+    "FRONTEND_URL",
+    "http://localhost:5173"
+)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
+        FRONTEND_URL,
         "http://localhost:5173",
         "http://127.0.0.1:5173"
     ],
