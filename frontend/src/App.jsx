@@ -18,9 +18,8 @@ import {
 } from 'lucide-react';
 import './App.css';
 
-const API_URL = 'http://127.0.0.1:8002';
-const BACKEND_URL = 'http://127.0.0.1:8000';
-
+const API_URL = import.meta.env.VITE_AGENT_API_URL || 'http://127.0.0.1:8002';
+const BACKEND_URL = import.meta.env.VITE_BACKEND_API_URL || 'http://127.0.0.1:8000';
 const EMPTY_CART = {
   items: [],
   total: 0,

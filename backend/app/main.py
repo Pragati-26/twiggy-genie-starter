@@ -15,6 +15,8 @@ from .routers.commerce import router as commerce_router
 import math
 from sqlalchemy import select, func
 from fastapi.middleware.cors import CORSMiddleware
+import os
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
 def calculate_distance(lat1, lon1, lat2, lon2):
     R = 6371  # Earth's radius in kilometers
@@ -48,6 +50,7 @@ app.include_router(commerce_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
+        FRONTEND_URL,
         "http://localhost:5173",
         "http://127.0.0.1:5173",
     ],
