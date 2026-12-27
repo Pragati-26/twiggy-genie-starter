@@ -1,0 +1,124 @@
+
+import hashlib
+import asyncio
+from pathlib import Path
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from .food_agent import (
+    create_twiggy_agent,
+    process_chat_message
+)
+
+env_path = Path(__file__).resolve().parent / ".env"
+load_dotenv(env_path)
+
+app = FastAPI(
+    title="Twiggy Genie Agent API",
+    description="AI-powered food ordering assistant",
+    version="1.0.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173"
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"]
+)
+
+class ChatRequest(BaseModel):
+    message: str
+
+
+class ChatResponse(BaseModel):
+    response: str
+    tool_calls: list[str] = []
+
+
+# Temporary in-memory sessions.
+sessions = {}
+
+
+@app.get("/")
+async def home():
+    return {
+        "message": "Twiggy Genie Agent API is running!"
+    }
+
+
+@app.post("/chat", response_model=ChatResponse)
+async def chat(
+    request: ChatRequest,
+    authorization: str = Header(...)
+):
+
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authorization header."
+        )
+
+    user_token = authorization[len("Bearer "):].strip()
+
+    if not user_token:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication token is required."
+        )
+
+    # Use a hash as the session key instead of storing the raw JWT as the key.
+    session_id = hashlib.sha256(
+        user_token.encode()
+    ).hexdigest()
+
+    try:
+
+        if session_id not in sessions:
+
+            agent, place_order_tool, cancel_order_tool = (
+    await create_twiggy_agent(user_token)
+)
+
+            sessions[session_id] = {
+                "agent": agent,
+                "place_order_tool": place_order_tool,
+                "cancel_order_tool": cancel_order_tool,
+                "conversation": [],
+                "pending_confirmation_id": None,
+                "pending_expires_at": None,
+                "lock": asyncio.Lock()
+            }
+
+        session = sessions[session_id]
+
+        # Prevent simultaneous messages from modifying one conversation.
+        async with session["lock"]:
+
+            result = await process_chat_message(
+                session["agent"],
+                session["place_order_tool"],
+                session["cancel_order_tool"],
+                session,
+                request.message
+            )
+
+        return ChatResponse(
+            response=result["response"],
+            tool_calls=result["tool_calls"]
+        )
+
+    except Exception as error:
+
+        print("Chat API error:", str(error))
+
+        raise HTTPException(
+            status_code=500,
+            detail="Something went wrong while processing your message."
+        )
